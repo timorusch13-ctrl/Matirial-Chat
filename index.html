@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Material Pixel - Live Drawing</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@500;700&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        :root {
+            --md-sys-color-surface: #FBF8FD;
+            --md-sys-color-primary: #6750A4;
+            --md-sys-color-primary-container: #EADDFF;
+            --md-sys-color-surface-container: #F3EDF7;
+            --md-sys-color-on-surface: #1D1B20;
+            --md-sys-color-outline-variant: #CAC4D0;
+        }
+
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --md-sys-color-surface: #141218;
+                --md-sys-color-primary: #D0BCFF;
+                --md-sys-color-primary-container: #4F378B;
+                --md-sys-color-surface-container: #211F26;
+                --md-sys-color-on-surface: #E6E1E5;
+                --md-sys-color-outline-variant: #49454F;
+            }
+        }
+
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: var(--md-sys-color-surface);
+            font-family: 'Google Sans', sans-serif;
+            color: var(--md-sys-color-on-surface);
+            touch-action: none;
+        }
+
+        #drawing-area {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 10px;
+            padding-bottom: 140px;
+        }
+
+        #canvas-wrapper {
+            position: relative;
+            box-shadow: 0 12px 40px rgba(0,0,0,0.15);
+            border-radius: 12px;
+            overflow: hidden;
+            background-color: white;
+            line-height: 0;
+            border: 1px solid var(--md-sys-color-outline-variant);
+        }
+
+        canvas {
+            image-rendering: pixelated;
+            display: block;
+            touch-action: none;
+            max-width: 95vw;
+            max-height: 65vh;
+            cursor: crosshair;
+        }
+
+        .m3-toolbar {
+            position: fixed;
+            bottom: 24px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 92%;
+            max-width: 480px;
+            background: var(--md-sys-color-surface-container);
+            backdrop-filter: blur(12px);
+            border-radius: 32px;
+            padding: 16px;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.12);
+            z-index: 100;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+
+        .color-list {
+            display: flex;
+            gap: 12px;
+            overflow-x: auto;
+            padding: 4px 2px;
+            scrollbar-width: none;
+        }
+        .color-list::-webkit-scrollbar { display: none; }
+
+        .color-item {
+            min-width: 44px;
+            height: 44px;
+            border-radius: 50%;
+            cursor: pointer;
+            border: 2px solid transparent;
+            transition: transform 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            flex-shrink: 0;
+        }
+
+        .color-item.active {
+            transform: scale(1.15);
+            border-color: var(--md-sys-color-primary);
+            box-shadow: 0 0 0 4px var(--md-sys-color-primary-container);
+        }
+
+        .tool-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0 8px;
+        }
+
+        .icon-btn {
+            width: 48px;
+            height: 48px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: var(--md-sys-color-primary-container);
+            color: var(--md-sys-color-on-surface);
+            transition: all 0.2s;
+        }
+
+        .icon-btn:active {
+            transform: scale(0.9);
+            filter: brightness(0.9);
+        }
+
+        #loader {
+            position: fixed;
+            inset: 0;
+            background: var(--md-sys-color-surface);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+            transition: opacity 0.5s ease-out;
+        }
+
+        .loading-pulse {
+            width: 60px;
+            height: 60px;
+            background: var(--md-sys-color-primary);
+            border-radius: 20px;
+            animation: pulse 1.5s infinite ease-in-out;
+        }
+
+        @keyframes pulse {
+            0% { transform: scale(0.8); opacity: 0.5; border-radius: 20px; }
+            50% { transform: scale(1.1); opacity: 1; border-radius: 50%; }
+            100% { transform: scale(0.8); opacity: 0.5; border-radius: 20px; }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="loader">
+        <div class="flex flex-col items-center">
+            <div class="loading-pulse"></div>
+            <p class="mt-8 text-sm font-bold tracking-widest opacity-60 uppercase">Pixel Sync...</p>
+        </div>
+    </div>
+
+    <div id="drawing-area">
+        <div id="canvas-wrapper">
+            <canvas id="pixelCanvas"></canvas>
+        </div>
+    </div>
+
+    <div class="m3-toolbar">
+        <div class="color-list" id="palette">
+            <!-- Colors by JS -->
+        </div>
+        
+        <div class="tool-row">
+            <div class="flex items-center gap-3">
+                <div class="w-2 h-2 rounded-full bg-green-500 animate-pulse"></div>
+                <span class="text-xs font-bold opacity-60 uppercase tracking-tighter">Live Canvas</span>
+            </div>
+            <div class="flex gap-4">
+                <button id="download-btn" class="icon-btn">
+                    <i data-lucide="download"></i>
+                </button>
+                <button id="clear-btn" class="icon-btn">
+                    <i data-lucide="trash-2"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
+        import { getFirestore, collection, setDoc, doc, onSnapshot, query, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+
+        // Firebase-Initialisierung
+        const firebaseConfig = JSON.parse(typeof __firebase_config !== 'undefined' ? __firebase_config : '{"projectId":"material-pixel-v5"}');
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-pixel-art';
+        const pixelsRef = collection(db, 'artifacts', appId, 'public', 'data', 'pixels');
+
+        const GRID_SIZE = 32; 
+        const COLORS = [
+            '#000000', '#FFFFFF', '#FF3B30', '#FF9500', '#FFCC00', 
+            '#4CD964', '#5AC8FA', '#007AFF', '#5856D6', '#FF2D55',
+            '#6750A4', '#563312', '#004A77', '#34A853'
+        ];
+
+        // State Deklaration MUSS vor den Funktionsaufrufen stehen
+        let selectedColor = COLORS[0];
+        let isDrawing = false;
+        const pixelState = {};
+        
+        const canvas = document.getElementById('pixelCanvas');
+        const ctx = canvas.getContext('2d');
+        const paletteContainer = document.getElementById('palette');
+        const loader = document.getElementById('loader');
+
+        lucide.createIcons();
+
+        // Zeichenfunktionen
+        function drawGrid() {
+            const cellSize = canvas.width / GRID_SIZE;
+            ctx.strokeStyle = '#e5e7eb';
+            ctx.lineWidth = 0.5;
+            for(let i=0; i<=GRID_SIZE; i++) {
+                ctx.beginPath();
+                ctx.moveTo(i * cellSize, 0); ctx.lineTo(i * cellSize, canvas.height);
+                ctx.stroke();
+                ctx.beginPath();
+                ctx.moveTo(0, i * cellSize); ctx.lineTo(canvas.width, i * cellSize);
+                ctx.stroke();
+            }
+        }
+
+        function renderAll() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            drawGrid();
+            const cellSize = canvas.width / GRID_SIZE;
+            Object.values(pixelState).forEach(p => {
+                ctx.fillStyle = p.color;
+                ctx.fillRect(p.x * cellSize, p.y * cellSize, cellSize, cellSize);
+            });
+        }
+
+        // Canvas Setup (jetzt sicher, da pixelState definiert ist)
+        const setCanvasSize = () => {
+            const minDim = Math.min(window.innerWidth * 0.95, window.innerHeight * 0.65);
+            const cellSize = Math.floor(minDim / GRID_SIZE);
+            canvas.width = GRID_SIZE * cellSize;
+            canvas.height = GRID_SIZE * cellSize;
+            renderAll();
+        };
+
+        window.addEventListener('resize', setCanvasSize);
+        setCanvasSize();
+
+        // Palette Initialisierung
+        COLORS.forEach((color, i) => {
+            const btn = document.createElement('div');
+            btn.className = `color-item ${i === 0 ? 'active' : ''}`;
+            btn.style.backgroundColor = color;
+            if(color === '#FFFFFF') btn.style.boxShadow = 'inset 0 0 0 1px #ddd';
+            btn.onclick = () => {
+                selectedColor = color;
+                document.querySelectorAll('.color-item').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+            };
+            paletteContainer.appendChild(btn);
+        });
+
+        // Interaktionslogik
+        async function handleDraw(clientX, clientY) {
+            const rect = canvas.getBoundingClientRect();
+            const cellSize = rect.width / GRID_SIZE;
+            const gx = Math.floor((clientX - rect.left) / cellSize);
+            const gy = Math.floor((clientY - rect.top) / cellSize);
+
+            if (gx >= 0 && gx < GRID_SIZE && gy >= 0 && gy < GRID_SIZE) {
+                const id = `${gx}_${gy}`;
+                if (pixelState[id]?.color === selectedColor) return;
+
+                pixelState[id] = { x: gx, y: gy, color: selectedColor };
+                const drawSize = canvas.width / GRID_SIZE;
+                ctx.fillStyle = selectedColor;
+                ctx.fillRect(gx * drawSize, gy * drawSize, drawSize, drawSize);
+
+                try {
+                    await setDoc(doc(pixelsRef, id), {
+                        x: gx, y: gy, color: selectedColor,
+                        timestamp: serverTimestamp()
+                    });
+                } catch(e) { console.warn("Sync error:", e); }
+            }
+        }
+
+        const getPos = (e) => e.touches ? e.touches[0] : e;
+        
+        canvas.addEventListener('mousedown', (e) => { isDrawing = true; handleDraw(e.clientX, e.clientY); });
+        window.addEventListener('mousemove', (e) => { if(isDrawing) handleDraw(e.clientX, e.clientY); });
+        window.addEventListener('mouseup', () => isDrawing = false);
+
+        canvas.addEventListener('touchstart', (e) => { 
+            isDrawing = true; 
+            const p = getPos(e); 
+            handleDraw(p.clientX, p.clientY);
+            e.preventDefault(); 
+        }, {passive: false});
+        
+        canvas.addEventListener('touchmove', (e) => { 
+            if(isDrawing) {
+                const p = getPos(e);
+                handleDraw(p.clientX, p.clientY);
+            }
+            e.preventDefault(); 
+        }, {passive: false});
+
+        document.getElementById('clear-btn').onclick = () => {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            drawGrid();
+            Object.keys(pixelState).forEach(key => delete pixelState[key]);
+        };
+
+        document.getElementById('download-btn').onclick = () => {
+            const link = document.createElement('a');
+            link.download = 'pixel-art.png';
+            link.href = canvas.toDataURL();
+            link.click();
+        };
+
+        // Echtzeit-Listener & Fallback Loader
+        setTimeout(() => {
+            if(loader.style.display !== 'none') {
+                loader.style.opacity = '0';
+                setTimeout(() => loader.style.display = 'none', 500);
+            }
+        }, 3000);
+
+        onSnapshot(query(pixelsRef), (snap) => {
+            snap.docChanges().forEach(change => {
+                const data = change.doc.data();
+                if(data) {
+                    pixelState[`${data.x}_${data.y}`] = data;
+                    const cellSize = canvas.width / GRID_SIZE;
+                    ctx.fillStyle = data.color;
+                    ctx.fillRect(data.x * cellSize, data.y * cellSize, cellSize, cellSize);
+                }
+            });
+            loader.style.opacity = '0';
+            setTimeout(() => loader.style.display = 'none', 500);
+        }, (err) => {
+            console.warn("Connection slow or failed:", err);
+        });
+
+    </script>
+</body>
+</html>
